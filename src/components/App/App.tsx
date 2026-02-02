@@ -1,56 +1,71 @@
-import { useState } from 'react';
-import CafeInfo from '../CafeInfo/CafeInfo';
-import VoteOptions from '../VoteOptions/VoteOptions';
-import VoteStats from '../VoteStats/VoteStats';
-import Notification from '../Notification/Notification';
-import type { VoteType, Votes } from '../../types/votes';
-import css from './App.module.css';
+import { useCallback, useState } from "react";
+import toast, { Toaster } from "react-hot-toast";
 
-const initialVotes: Votes = {
-  good: 0,
-  neutral: 0,
-  bad: 0,
-};
+import type { Movie } from "../../types/movie";
+import { fetchMovies } from "../../services/movieService";
 
-export default function App() {
-  const [votes, setVotes] = useState<Votes>(initialVotes);
+import SearchBar from "../SearchBar/SearchBar";
+import MovieGrid from "../MovieGrid/MovieGrid";
+import Loader from "../Loader/Loader";
+import ErrorMessage from "../ErrorMessage/ErrorMessage";
+import MovieModal from "../MovieModal/MovieModal";
 
-  const handleVote = (type: VoteType) => {
-    setVotes(prev => ({
-      ...prev,
-      [type]: prev[type] + 1,
-    }));
+import styles from "./App.module.css";
+
+function App() {
+  const [movies, setMovies] = useState<Movie[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isError, setIsError] = useState(false);
+  const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
+
+  const handleSearch = useCallback(async (query: string) => {
+    setMovies([]);
+    setSelectedMovie(null);
+    setIsError(false);
+    setIsLoading(true);
+
+    try {
+      const results = await fetchMovies(query);
+
+      if (results.length === 0) {
+        toast.error("No movies found for your request.");
+        setMovies([]);
+        return;
+      }
+
+      setMovies(results);
+    } catch {
+      setIsError(true);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  const handleSelectMovie = (movie: Movie) => {
+    setSelectedMovie(movie);
   };
 
-  const resetVotes = () => {
-    setVotes(initialVotes);
-  };
-
-  const totalVotes = votes.good + votes.neutral + votes.bad;
-
-  const positiveRate = totalVotes
-    ? Math.round((votes.good / totalVotes) * 100)
-    : 0;
+  const handleCloseModal = useCallback(() => {
+    setSelectedMovie(null);
+  }, []);
 
   return (
-    <div className={css.app}>
-      <CafeInfo />
+    <div className={styles.app}>
+      <Toaster position="top-right" />
 
-      <VoteOptions
-        onVote={handleVote}
-        onReset={resetVotes}
-        canReset={totalVotes > 0}
-      />
+      <SearchBar onSubmit={handleSearch} />
 
-      {totalVotes > 0 ? (
-        <VoteStats
-          votes={votes}
-          totalVotes={totalVotes}
-          positiveRate={positiveRate}
-        />
-      ) : (
-        <Notification />
+      {isLoading && <Loader />}
+      {!isLoading && isError && <ErrorMessage />}
+      {!isLoading && !isError && movies.length > 0 && (
+        <MovieGrid movies={movies} onSelect={handleSelectMovie} />
+      )}
+
+      {selectedMovie && (
+        <MovieModal movie={selectedMovie} onClose={handleCloseModal} />
       )}
     </div>
   );
 }
+
+export default App;
